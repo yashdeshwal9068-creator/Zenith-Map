@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+<title>Bharat Explorer 3D — Street &amp; Photorealistic 3D View of India and the World</title>
+<meta name="description" content="Fly anywhere on Earth in full 3D, drop into real Google Street View panoramas, and measure distances, areas, and heights — right in your browser." />
+
+<!-- CesiumJS (open-source 3D globe engine) -->
+<script src="https://cesium.com/downloads/cesiumjs/releases/1.144/Build/Cesium/Cesium.js"></script>
+<link href="https://cesium.com/downloads/cesiumjs/releases/1.144/Build/Cesium/Widgets/widgets.css" rel="stylesheet" />
+
+<!-- Fonts -->
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body data-mode="explore">
+
+<div id="cesiumContainer"></div>
+
+<!-- ===================== Loading / setup overlay ===================== -->
+<div id="loadingOverlay">
+  <div class="spinner" aria-hidden="true"></div>
+  <p class="loading-label">Loading the world…</p>
+</div>
+
+<!-- ===================== Toast ===================== -->
+<div id="toast" role="status" aria-live="polite"></div>
+
+<!-- ===================== Top bar: brand + search ===================== -->
+<header id="topBar">
+  <div id="brand">
+    <span class="brand-mark">◆</span>
+    <span class="brand-text">Bharat Explorer <em>3D</em></span>
+  </div>
+
+  <form id="searchForm" autocomplete="off">
+    <input id="searchInput" type="text" placeholder="Search any place in India or the world…" aria-label="Search for a place" />
+    <button id="searchBtn" type="submit">Go</button>
+  </form>
+  <div id="searchResults" class="hidden" role="listbox"></div>
+
+  <div class="top-actions">
+    <button id="locateBtn" class="icon-btn" title="Fly to my location" aria-label="My location">📍</button>
+    <button id="homeBtn" class="icon-btn" title="Home view (India)" aria-label="Home view">🏠</button>
+    <button id="helpBtn" class="icon-btn" title="Controls &amp; help" aria-label="Help">?</button>
+  </div>
+</header>
+
+<!-- ===================== Mode switch ===================== -->
+<div id="modeSwitch">
+  <button class="mode-btn active" data-mode="explore">Explore 3D</button>
+  <button class="mode-btn" data-mode="photoreal">Photorealistic 3D</button>
+  <button id="streetViewHereBtn" class="mode-btn streetview-btn">Street View Here</button>
+</div>
+
+<!-- ===================== Left: Places drawer ===================== -->
+<div id="placesDrawer">
+  <button id="placesToggle" class="drawer-toggle">☰ Places</button>
+  <div id="placesPanel" class="panel hidden">
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="india">India</button>
+      <button class="tab-btn" data-tab="world">World</button>
+      <button class="tab-btn" data-tab="pins">My Pins</button>
+    </div>
+    <div id="tab-india" class="tab-content place-list"></div>
+    <div id="tab-world" class="tab-content place-list hidden"></div>
+    <div id="tab-pins" class="tab-content hidden">
+      <button id="addPinBtn" class="secondary-btn">+ Save current view</button>
+      <ul id="pinsList" class="pins-list"></ul>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== Right: compass + settings ===================== -->
+<div id="rightHud">
+  <button id="compassBtn" class="compass-btn" title="Click to reset north" aria-label="Reset to north">
+    <svg viewBox="0 0 64 64" class="compass-svg">
+      <circle cx="32" cy="32" r="30" class="compass-ring" />
+      <g id="compassNeedle" class="compass-needle">
+        <polygon points="32,7 26,33 32,29 38,33" class="needle-north" />
+        <polygon points="32,57 26,33 32,37 38,33" class="needle-south" />
+        <text x="32" y="18" class="compass-n-label" text-anchor="middle">N</text>
+      </g>
+    </svg>
+  </button>
+
+  <button id="settingsToggle" class="icon-btn" title="Settings" aria-label="Settings">⚙</button>
+
+  <div id="settingsPanel" class="panel hidden">
+    <h3>Settings</h3>
+
+    <label class="setting-row">
+      <input type="checkbox" id="lightingToggle" />
+      Sun lighting
+    </label>
+
+    <label class="setting-row setting-col">
+      Time of day
+      <input type="range" id="timeSlider" min="0" max="24" step="0.25" value="12" />
+    </label>
+
+    <label class="setting-row setting-col">
+      Terrain exaggeration
+      <input type="range" id="exaggerationSlider" min="0.5" max="4" step="0.1" value="1" />
+    </label>
+
+    <div class="setting-row">
+      Units
+      <div class="units-switch">
+        <button class="units-btn active" data-units="metric">Metric</button>
+        <button class="units-btn" data-units="imperial">Imperial</button>
+      </div>
+    </div>
+
+    <div class="setting-row setting-buttons">
+      <button id="fullscreenBtn" class="secondary-btn">⛶ Fullscreen</button>
+      <button id="screenshotBtn" class="secondary-btn">📷 Save PNG</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== Bottom bar: coords + measure + walk ===================== -->
+<div id="bottomBar">
+  <div id="coordsReadout">—</div>
+
+  <div id="measureTools">
+    <button data-measure="distance" title="Measure distance">📏 Distance</button>
+    <button data-measure="area" title="Measure area">▭ Area</button>
+    <button data-measure="height" title="Measure height">↕ Height</button>
+    <button id="measureClear" title="Clear measurements">Clear</button>
+    <span id="measureResult"></span>
+  </div>
+
+  <button id="walkModeBtn" class="secondary-btn">🚶 Walk Mode</button>
+</div>
+
+<!-- ===================== Street View contextual panel ===================== -->
+<div id="streetViewPanel" class="panel hidden">
+  <div class="sv-steps">
+    <button data-step="left" title="Step left" aria-label="Step left">←</button>
+    <button data-step="forward" title="Step forward" aria-label="Step forward">↑</button>
+    <button data-step="back" title="Step back" aria-label="Step back">↓</button>
+    <button data-step="right" title="Step right" aria-label="Step right">→</button>
+  </div>
+  <label class="setting-row">
+    <input type="checkbox" id="svContextToggle" />
+    Show 3D context
+  </label>
+  <button id="exitStreetViewBtn" class="secondary-btn">Exit Street View</button>
+</div>
+
+<!-- ===================== Help modal ===================== -->
+<div id="helpModal" class="modal hidden">
+  <div class="modal-content">
+    <h2>Controls</h2>
+
+    <h3>Explore 3D / Photorealistic 3D</h3>
+    <ul>
+      <li>Left-drag — rotate / pan</li>
+      <li>Right-drag or scroll — zoom</li>
+      <li>Ctrl + drag — tilt</li>
+      <li><strong>Walk Mode:</strong> click to lock the mouse, <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to move, mouse to look, <kbd>Space</kbd>/<kbd>C</kbd> up/down, <kbd>Shift</kbd> to run, <kbd>Esc</kbd> to stop</li>
+    </ul>
+
+    <h3>Street View</h3>
+    <ul>
+      <li>Drag — look around</li>
+      <li>Scroll — zoom (field of view)</li>
+      <li>Arrow buttons — step to the next panorama</li>
+    </ul>
+
+    <h3>Measuring</h3>
+    <ul>
+      <li>Distance — click points along a path</li>
+      <li>Area — click at least 3 points around a shape</li>
+      <li>Height — click two points to compare elevation</li>
+    </ul>
+
+    <button id="closeHelp" class="secondary-btn">Close</button>
+  </div>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
